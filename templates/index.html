@@ -1,0 +1,43 @@
+<!doctype html>
+<html>
+<head>
+  <title>Blacklatch Log Correlator</title>
+  <meta http-equiv="refresh" content="6">
+  <style>
+    body { font-family: Arial; background:#0b0b0b; color:#cfc; padding:18px; }
+    .card { background:#111; border:1px solid #2e8b57; padding:12px; margin-bottom:10px; }
+    .muted { color:#9f9f9f; font-size:0.9em; }
+    .mitre { color:#ffcc00; }
+  </style>
+</head>
+<body>
+  <h1>⚡ Blacklatch AI Log Correlator — Dashboard</h1>
+  <div><a href="/graph">Open Attack Graph (visual)</a></div>
+  <h2>Recent Anomalies</h2>
+  <div id="anoms"></div>
+
+<script>
+async function loadAnoms(){
+  let r = await fetch("/api/anomalies");
+  let list = await r.json();
+  let out = "";
+  if(list.length===0) out = "<div class='card'>No anomalies detected.</div>";
+  for(let i=0;i<list.length;i++){
+    let a = list[i];
+    let mitre = "";
+    if(a.mitre && a.mitre.length>0){
+      mitre = "<div class='mitre'>MITRE: " + a.mitre.map(x=>x.join(" - ")).join(", ") + "</div>";
+    }
+    out += `<div class='card'><div class='muted'>${a.ts} | ${a.source}</div>
+            <div><b>${a.event}</b></div>
+            <div>src:${a.src_ip} dst:${a.dst_ip} score:${a.score.toFixed(4)}</div>
+            ${mitre}
+            </div>`;
+  }
+  document.getElementById("anoms").innerHTML = out;
+}
+loadAnoms();
+setInterval(loadAnoms, 6000);
+</script>
+</body>
+</html>

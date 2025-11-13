@@ -1,0 +1,5 @@
+technique_id,technique_name,example_signals
+T1110,Brute Force,Failed password|login_failed
+T1059,Command and Scripting Interpreter,powershell|cmd.exe|bash
+T1041,Exfiltration Over C2 Channel,upload|exfiltrate
+T1592,Gather Victim Network Information,nmap|portscan|scan

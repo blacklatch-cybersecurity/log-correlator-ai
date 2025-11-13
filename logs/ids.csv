@@ -1,0 +1,4 @@
+timestamp,signature,src_ip,dst_ip,severity
+2025-11-13T09:00:02,ET SCAN Nmap Scan,10.0.2.99,10.0.2.15,medium
+2025-11-13T09:01:12,ET EXPLOIT suspicious,93.184.216.34,10.0.2.15,high
+

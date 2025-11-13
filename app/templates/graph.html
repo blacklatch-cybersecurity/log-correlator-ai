@@ -1,0 +1,153 @@
+<!-- app/templates/graph.html -->
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Blacklatch Threat Graph</title>
+  <style>
+    body { font-family: Arial, Helvetica, sans-serif; margin:0; padding:0; }
+    #network { width: 70%; height: 80vh; float:left; border-right: 1px solid #ddd; }
+    #timeline { width: 30%; height: 40vh; float:right; padding:10px; box-sizing:border-box; }
+    #controls { width:30%; float:right; padding:10px; box-sizing:border-box;}
+    .legend { margin-top:8px; }
+    .sev-high { background:#ff4d4d; padding:3px 6px; color:#fff; border-radius:3px; }
+    .sev-med { background:#ffb84d; padding:3px 6px; color:#000; border-radius:3px; }
+    .sev-low { background:#9be28b; padding:3px 6px; color:#000; border-radius:3px; }
+  </style>
+
+  <!-- VisJS CDN -->
+  <script src="https://unpkg.com/vis-network@9.1.2/standalone/umd/vis-network.min.js"></script>
+  <link href="https://unpkg.com/vis-timeline@7.6.0/styles/vis-timeline-graph2d.min.css" rel="stylesheet" />
+  <script src="https://unpkg.com/vis-timeline@7.6.0/standalone/umd/vis-timeline-graph2d.min.js"></script>
+</head>
+<body>
+  <div id="network"></div>
+  <div id="timeline"></div>
+  <div id="controls">
+    <h3>Legend</h3>
+    <div class="legend">
+      <div><span class="sev-high">High</span> — critical alerts</div>
+      <div><span class="sev-med">Medium</span> — suspicious</div>
+      <div><span class="sev-low">Low</span> — informational</div>
+    </div>
+    <h3>Playback</h3>
+    <button id="play">Play</button>
+    <button id="pause">Pause</button>
+    <button id="rew">Rewind</button>
+  </div>
+
+<script>
+async function loadAndRender() {
+  const res = await fetch('/api/graph');
+  const g = await res.json();
+
+  // Build vis nodes/edges
+  const nodes = new vis.DataSet(g.nodes.map(n => {
+    // severity -> color
+    const sev = n.severity || 'info';
+    let color = {background:'#cfcfcf', border:'#999'}; // info
+    if (sev === 'high' || sev === '3' ) color = {background:'#ff4d4d', border:'#aa0000'};
+    if (sev === 'medium' || sev === '2') color = {background:'#ffb84d', border:'#b36b00'};
+    if (sev === 'low' || sev === '1') color = {background:'#9be28b', border:'#2e7d32'};
+
+    return {
+      id: n.id,
+      label: n.label,
+      group: n.group,
+      color: color,
+      title: `type: ${n.group}\nseverity: ${n.severity}`
+    };
+  }));
+
+  const edges = new vis.DataSet(g.edges.map((e, idx) => {
+    let color = {color:'#888'};
+    if (e.severity === 'high' || e.severity === 3) color = {color:'#ff4d4d'};
+    if (e.severity === 'medium' || e.severity === 2) color = {color:'#ffb84d'};
+    if (e.severity === 'low' || e.severity === 1) color = {color:'#9be28b'};
+    return {
+      id: 'e' + idx,
+      from: e.from,
+      to: e.to,
+      label: e.label || "",
+      arrows: 'to',
+      color: color,
+      title: 'MITRE: ' + (e.mitre || '')
+    };
+  }));
+
+  // network
+  const container = document.getElementById('network');
+  const data = { nodes, edges };
+  const options = {
+    groups: { ip: {shape:'dot', size:18}, process:{shape:'square'}, user:{shape:'icon'}, attack:{shape:'triangle'} },
+    interaction: { hover:true },
+    physics: { stabilization: true, barnesHut: {gravitationalConstant:-20000, springLength:200, springConstant:0.001 }},
+    nodes: { font: {size:12} }
+  };
+  const network = new vis.Network(container, data, options);
+
+  // timeline
+  const tlContainer = document.getElementById('timeline');
+  const items = new vis.DataSet(g.items.map((it, idx) => {
+    // severity color mapping
+    let className = '';
+    if (it.severity === 'high' || it.severity === 3) className = 'sev-high';
+    if (it.severity === 'medium' || it.severity === 2) className = 'sev-med';
+    if (it.severity === 'low' || it.severity === 1) className = 'sev-low';
+    return {
+      id: it.id,
+      content: `<div class="${className}">${it.content}</div>`,
+      start: new Date(it.start),
+      data: it
+    };
+  }));
+
+  const timelineOptions = {
+    width: '100%',
+    height: '100%',
+    showCurrentTime: true,
+    stack: true,
+    zoomable: false,
+    moveable: true
+  };
+  const timeline = new vis.Timeline(tlContainer, items, timelineOptions);
+
+  // timeline -> highlight network node when selecting an item
+  timeline.on('select', function (props) {
+    const sel = props.items[0];
+    if (!sel) return;
+    const item = items.get(sel);
+    if (!item || !item.data) return;
+    const node = item.data.node;
+    // highlight node briefly
+    if (node) {
+      nodes.update({ id: node, color: {background:'#00bfff', border:'#0077aa'} });
+      setTimeout(()=> {
+        // restore (re-fetch so colors follow severity)
+        loadAndRender(); // quick reset to restore colors - simple approach
+      }, 1200);
+    }
+  });
+
+  // basic playback
+  let playing = false, playInterval = null;
+  document.getElementById('play').onclick = () => {
+    if (playing) return;
+    playing = true;
+    const all = items.get();
+    let i = 0;
+    playInterval = setInterval(() => {
+      if (i >= all.length) { clearInterval(playInterval); playing=false; return; }
+      timeline.setSelection(all[i].id);
+      i++;
+    }, 800);
+  };
+  document.getElementById('pause').onclick = () => { playing=false; clearInterval(playInterval); };
+  document.getElementById('rew').onclick = () => { timeline.setWindow(new Date(Date.now()-1000*60*60), new Date()); timeline.setSelection([]); };
+
+}
+
+loadAndRender();
+</script>
+</body>
+</html>

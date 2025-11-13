@@ -1,0 +1,53 @@
+<!doctype html>
+<html>
+<head>
+  <title>Attack Graph</title>
+  <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+</head>
+<body>
+  <h1>Attack Graph</h1>
+  <div id="graph" style="width:100%;height:700px;"></div>
+
+<script>
+const graph = {{ graph_json|safe }};
+function plotGraph(json){
+  // create nodes and edges lists
+  let nodes = json['nodes'] || [];
+  let links = json['links'] || [];
+
+  // basic circular layout
+  let N = nodes.length;
+  let coords = nodes.map((n,i)=>{
+    let angle = 2*Math.PI*(i/N);
+    return {x: Math.cos(angle), y: Math.sin(angle)};
+  });
+  let edge_x=[], edge_y=[];
+  links.forEach(l=>{
+    let source = nodes[l.source];
+    let target = nodes[l.target];
+    edge_x.push(coords[l.source].x);
+    edge_x.push(coords[l.target].x);
+    edge_x.push(null);
+    edge_y.push(coords[l.source].y);
+    edge_y.push(coords[l.target].y);
+    edge_y.push(null);
+  });
+
+  let node_x = coords.map(c=>c.x);
+  let node_y = coords.map(c=>c.y);
+  let node_text = nodes.map(n => (n.event || "") + " | " + (n.mitre || []) );
+
+  var edge_trace = {
+    x: edge_x, y: edge_y, mode: 'lines', line: {width:1, color:'#888'}, hoverinfo:'none', showlegend:false
+  };
+  var node_trace = {
+    x: node_x, y: node_y, mode: 'markers+text', text: node_text, textposition:'top center',
+    marker: {size:12, color: nodes.map(n => n.anomaly && n.anomaly==-1 ? 'red' : 'green')}
+  };
+  Plotly.newPlot('graph',[edge_trace,node_trace],{margin:{t:20}});
+}
+
+plotGraph(graph);
+</script>
+</body>
+</html>
